@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="kn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Digital Water and Electricity Grievance Reporting System</title>
+<meta name="claude:search" content="A demo website for reporting water and electricity complaints. Users register, file a complaint and follow it with a Track ID. Department admins filter complaints and update their status. Light blue design.">
+<style>
+:root{--bg:#e3f3fc;--card:#fff;--ink:#0d3450;--blue:#0b6fae;--line:#a9d4ee;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b2233;--card:#12324a;--ink:#e3f3fc;--blue:#6cc3f5;--line:#285573;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0b2233;--card:#12324a;--ink:#e3f3fc;--blue:#6cc3f5;--line:#285573;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header,main{max-width:760px;margin:auto;padding:14px 16px}
+header{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+header b{flex:1;min-width:200px}
+button,.btn{font:inherit;background:var(--blue);color:var(--bg);border:0;border-radius:6px;padding:8px 14px;cursor:pointer;text-decoration:none}
+input,select,textarea{font:inherit;width:100%;padding:9px;margin:4px 0 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px;overflow-wrap:anywhere}
+.hero{text-align:center;padding:40px 16px 90px;border-radius:12px;background:linear-gradient(transparent 70%,var(--line) 70%),var(--card)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:-60px;padding:0 14px}
+.two a{color:inherit;text-decoration:none;font-size:1.2rem}
+.logo{font-size:2.4rem;font-weight:700;color:var(--blue)}
+img{display:block;max-width:100%;max-height:260px;margin:6px 0;border-radius:6px}
+img[hidden]{display:none}
+.got{border:3px solid var(--blue);text-align:center}
+.got strong{display:block;font-size:2rem;user-select:all}
+h1{font-size:1.7rem;line-height:1.2}
+</style>
+</head>
+<body>
+<header><b>💧⚡ ನೀರು ಮತ್ತು ವಿದ್ಯುತ್ ದೂರು ವ್ಯವಸ್ಥೆ<br>Water and Electricity Grievance System</b>
+<a class="btn" href="#home">ಮುಖಪುಟ / Home</a><a class="btn" href="#admin">ನಿರ್ವಾಹಕ / Admin</a><a class="btn" href="#user">ಬಳಕೆದಾರ / User</a><a class="btn" href="#track">ಟ್ರ್ಯಾಕ್ / Track</a></header>
+<main id="app"></main>
+<script>
+let db={users:[],admins:[],items:[]},me=null;
+const D={water:'Water',light:'Electricity'};
+const T={Water:'ನೀರು / Water',Electricity:'ವಿದ್ಯುತ್ / Light',Submitted:'ಸಲ್ಲಿಸಲಾಗಿದೆ / Submitted','In progress':'ಪ್ರಗತಿಯಲ್ಲಿದೆ / In progress',Resolved:'ಪರಿಹರಿಸಲಾಗಿದೆ / Resolved',All:'ಎಲ್ಲಾ / All'};
+try{db=JSON.parse(localStorage.getItem('grs'))||db}catch(e){}
+const save=()=>{try{localStorage.setItem('grs',JSON.stringify(db));return true}catch(e){return false}};
+let photo='',lastId='';
+function addPhoto(input){
+ photo='';const f=input.files[0];if(!f)return;
+ const rd=new FileReader();
+ rd.onload=()=>{const img=new Image();
+  img.onload=()=>{const k=Math.min(1,800/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);photo=c.toDataURL('image/jpeg',.6);preview.src=photo;preview.hidden=false};
+  img.onerror=()=>{input.value='';alertText.textContent='ಈ ಫೋಟೋ ತೆರೆಯಲಾಗಲಿಲ್ಲ / Could not open this photo. Use a JPG or PNG.'};
+  img.src=rd.result};
+ rd.readAsDataURL(f)
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const app=document.getElementById('app');
+const opt=(a,s)=>a.map(x=>`<option value="${x}" ${x===s?'selected':''}>${T[x]}</option>`).join('');
+const STAT=['Submitted','In progress','Resolved'];
+let filter='All',msg='';
+
+function auth(role,key,act){
+ const who=role==='admin'?'ನಿರ್ವಾಹಕ / admin':'ಬಳಕೆದಾರ / user';
+ if(!D[key]||!act)return (D[key]?[key]:['water','light']).map(k=>`<div class="box"><h2>${k==='water'?'💧':'⚡'} ${T[D[k]]}, ${who}</h2><a class="btn" href="#${role}-${k}-login">ಲಾಗಿನ್ / Log in</a> <a class="btn" href="#${role}-${k}-register">ನೋಂದಣಿ / Register</a></div>`).join('');
+ const reg=act==='register';
+ return `<div class="box"><h2>${T[D[key]]}, ${who}<br>${reg?'ನೋಂದಣಿ / Registration':'ಲಾಗಿನ್ / Login'}</h2><label>ಹೆಸರು / Name<input id="n"></label><label>ಪಾಸ್‌ವರ್ಡ್ / Password<input id="p" type="password"></label><button onclick="login('${role}','${D[key]}',${reg?1:0})">${reg?'ನೋಂದಾಯಿಸಿ / Register':'ಲಾಗಿನ್ / Log in'}</button><p role="status">${msg}</p><a class="btn" href="#${role}-${key}-${reg?'login':'register'}">${reg?'ಲಾಗಿನ್ / Already registered? Log in':'ನೋಂದಣಿ / New here? Register'}</a></div>`}
+
+function login(role,dept,isNew){
+ const name=n.value.trim(),pass=p.value,list=db[role+'s'];
+ if(!name||!pass){msg='ಹೆಸರು ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ. / Enter both name and password.';return draw()}
+ let u=list.find(x=>x.name===name&&x.dept===dept);
+ if(isNew){if(u){msg='ಈ ಹೆಸರು ಈಗಾಗಲೇ ಇದೆ, ಲಾಗಿನ್ ಮಾಡಿ. / That name is taken. Log in instead.';return draw()}u={name,pass,dept};list.push(u);save()}
+ else if(!u||u.pass!==pass){msg='ಹೆಸರು ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ. / Wrong name or password. New here? Press Register.';return draw()}
+ me={role,name,dept};msg='';draw()
+}
+const logout=()=>{me=null;msg=lastId='';draw()};
+
+const card=(c,admin)=>`<div class="box"><b>ಟ್ರ್ಯಾಕ್ ಐಡಿ / Track ID: ${c.id}</b><br>${T[c.type]} ಸಮಸ್ಯೆ / problem<br>${esc(c.area)}<br>${esc(c.text)}<br>${c.photo?`<img src="${esc(c.photo)}" alt="Photo of the problem"><br>`:''}<small>ಸಲ್ಲಿಸಿದ ದಿನಾಂಕ / Filed ${c.date}</small><br>
+${admin?`ಸ್ಥಿತಿ / Status <select onchange="setStatus('${c.id}',this.value)">${opt(STAT,c.status)}</select>`:`ಸ್ಥಿತಿ / Status: <b>${T[c.status]}</b>`}</div>`;
+
+function setStatus(id,s){db.items.find(c=>c.id===id).status=s;save();draw()}
+
+function file(){
+ if(!area.value.trim()||!text.value.trim()){msg='ವಿಳಾಸ ಮತ್ತು ಸಮಸ್ಯೆ ನಮೂದಿಸಿ. / Enter the address and describe the problem.';return draw()}
+ const id='TRK'+Date.now().toString().slice(-6);
+ db.items.push({id,user:me.name,type:me.dept,area:area.value.trim(),text:text.value.trim(),photo,status:STAT[0],date:new Date().toLocaleDateString('en-IN')});
+ lastId=id;msg=(save()?'':'ಫೋಟೋ ಸಂಗ್ರಹ ತುಂಬಿದೆ / Storage is full, so this will be lost on reload. ')+'ದೂರು ಸಲ್ಲಿಸಲಾಗಿದೆ / Complaint filed. Your Track ID is '+id;draw();scrollTo(0,0)
+}
+
+function find(){
+ const c=db.items.find(x=>x.id===tid.value.trim().toUpperCase());
+ out.innerHTML=c?card(c):'<p>ಈ ಟ್ರ್ಯಾಕ್ ಐಡಿಯ ದೂರು ಇಲ್ಲ. / No complaint has that Track ID. Check the number and try again.</p>'
+}
+
+function draw(){
+ photo='';
+ const [page,key,act]=(location.hash.slice(1)||'home').split('-');
+ if(page==='track'){app.innerHTML=`<div class="box"><h2>ನಿಮ್ಮ ದೂರನ್ನು ಪರಿಶೀಲಿಸಿ<br>Track your complaint</h2><label>ಟ್ರ್ಯಾಕ್ ಐಡಿ / Track ID<input id="tid" placeholder="TRK123456"></label><button onclick="find()">ಟ್ರ್ಯಾಕ್ / Track</button></div><div id="out"></div>`;return}
+ if(page==='user'||page==='admin'){
+  if(!me||me.role!==page||(D[key]&&me.dept!==D[key])){app.innerHTML=auth(page,key,act);return}
+  const top=`<p>ಲಾಗಿನ್ ಆಗಿದ್ದಾರೆ / Logged in as <b>${esc(me.name)}</b> (${T[me.dept]}) <button onclick="logout()">ಲಾಗ್ ಔಟ್ / Log out</button></p>`;
+  if(page==='user'){
+   app.innerHTML=top+(lastId?`<div class="box got">ನಿಮ್ಮ ಟ್ರ್ಯಾಕ್ ಐಡಿ / Your Track ID<strong>${lastId}</strong>ಇದನ್ನು ಬರೆದಿಟ್ಟುಕೊಳ್ಳಿ / Note this number to track your complaint.</div>`:'')+`<div class="box"><h2>${T[me.dept]}<br>ಸಮಸ್ಯೆ ವರದಿ ಮಾಡಿ / Report a problem</h2><label>ವಿಳಾಸ / Address or area<input id="area"></label><label>ಸಮಸ್ಯೆ ಏನು? / What is wrong?<textarea id="text" rows="3"></textarea></label><label>ಸಮಸ್ಯೆಯ ಫೋಟೋ / Photo of the problem<input type="file" accept="image/*" onchange="addPhoto(this)"></label><img id="preview" alt="Selected photo" hidden><p id="alertText" role="status"></p><button onclick="file()">ದೂರು ಸಲ್ಲಿಸಿ / File complaint</button><p role="status">${msg}</p></div><h2>ನನ್ನ ದೂರುಗಳ ಸ್ಥಿತಿ / My status report</h2>${db.items.filter(c=>c.user===me.name&&c.type===me.dept).map(c=>card(c)).join('')||'<p>ಇನ್ನೂ ದೂರುಗಳಿಲ್ಲ. / No complaints yet. File one above.</p>'}`;
+  }else{
+   const all=db.items.filter(c=>c.type===me.dept);
+   app.innerHTML=top+`<h2>${T[me.dept]}<br>ಸ್ಥಿತಿ ವರದಿ / Status report</h2><p>${STAT.map(s=>T[s]+': '+all.filter(c=>c.status===s).length).join(', ')}</p><label>ಫಿಲ್ಟರ್ / Filter<select onchange="filter=this.value;draw()">${opt(['All',...STAT],filter)}</select></label>${all.filter(c=>filter==='All'||c.status===filter).map(c=>card(c,1)).join('')||'<p>ತೋರಿಸಲು ದೂರುಗಳಿಲ್ಲ. / No complaints to show.</p>'}`;
+  }return
+ }
+ app.innerHTML=`<div class="hero"><div class="logo">VTU</div><h1>ಡಿಜಿಟಲ್ ನೀರು ಮತ್ತು ವಿದ್ಯುತ್ ದೂರು ವರದಿ ವ್ಯವಸ್ಥೆ<br>Digital Water and Electricity Grievance Reporting System</h1><p>ಸಮಸ್ಯೆ ತಿಳಿಸಿ, ಟ್ರ್ಯಾಕ್ ಐಡಿ ಪಡೆದು ಪರಿಹಾರದವರೆಗೆ ಗಮನಿಸಿ.<br>Report a problem, get a Track ID and follow it until it is fixed.</p></div>
+ <div class="two"><a class="box" href="#user-water">💧 <b>ನೀರಿನ ಸಮಸ್ಯೆ / Water problem</b><br>ನೀರು ಬರುತ್ತಿಲ್ಲ, ಸೋರಿಕೆ, ಕೊಳಕು ನೀರು<br>No supply, leakage, dirty water</a><a class="box" href="#user-light">⚡ <b>ವಿದ್ಯುತ್ ಸಮಸ್ಯೆ / Light problem</b><br>ವಿದ್ಯುತ್ ಕಡಿತ, ಬೀದಿ ದೀಪ, ಮೀಟರ್<br>Power cut, street light, meter</a></div>`
+}
+onhashchange=()=>{msg=lastId='';draw()};draw();
+</script>
+</body>
+</html>
